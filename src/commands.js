@@ -1,4 +1,4 @@
-import { PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
+import { EmbedBuilder, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
 
 export const commands = [
   new SlashCommandBuilder()
@@ -49,7 +49,73 @@ export const commands = [
       .setMinValue(2)
       .setMaxValue(100)
       .setRequired(true))
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages),
+  new SlashCommandBuilder()
+    .setName('userinfo')
+    .setDescription('Show information about a user')
+    .addUserOption(option => option
+      .setName('user')
+      .setDescription('User to inspect')),
+  new SlashCommandBuilder()
+    .setName('avatar')
+    .setDescription("Show a user's avatar")
+    .addUserOption(option => option
+      .setName('user')
+      .setDescription('User whose avatar to show')),
+  new SlashCommandBuilder()
+    .setName('serverinfo')
+    .setDescription('Show information about this server'),
+  new SlashCommandBuilder()
+    .setName('slowmode')
+    .setDescription('Set the slowmode delay for this channel')
+    .addIntegerOption(option => option
+      .setName('seconds')
+      .setDescription('Delay in seconds, or 0 to disable')
+      .setMinValue(0)
+      .setMaxValue(21600)
+      .setRequired(true))
+    .addStringOption(option => option
+      .setName('reason')
+      .setDescription('Reason for the change'))
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels),
+  new SlashCommandBuilder()
+    .setName('nickname')
+    .setDescription('Change or reset a member nickname')
+    .addUserOption(option => option
+      .setName('user')
+      .setDescription('Member whose nickname to change')
+      .setRequired(true))
+    .addStringOption(option => option
+      .setName('nickname')
+      .setDescription('New nickname; omit to reset')
+      .setMaxLength(32))
+    .addStringOption(option => option
+      .setName('reason')
+      .setDescription('Reason for the change'))
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageNicknames),
+  new SlashCommandBuilder()
+    .setName('role')
+    .setDescription('Add or remove a role for a member')
+    .addUserOption(option => option
+      .setName('user')
+      .setDescription('Member whose roles to change')
+      .setRequired(true))
+    .addRoleOption(option => option
+      .setName('role')
+      .setDescription('Role to add or remove')
+      .setRequired(true))
+    .addStringOption(option => option
+      .setName('action')
+      .setDescription('Whether to add or remove the role')
+      .setRequired(true)
+      .addChoices(
+        { name: 'Add', value: 'add' },
+        { name: 'Remove', value: 'remove' }
+      ))
+    .addStringOption(option => option
+      .setName('reason')
+      .setDescription('Reason for the change'))
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
 ];
 
 function send(interaction, content, ephemeral = false) {
@@ -186,6 +252,174 @@ async function purge(interaction) {
   return send(interaction, `تم حذف ${deleted.size} رسالة.`, true);
 }
 
+async function userinfo(interaction) {
+  const user = interaction.options.getUser('user') ?? interaction.user;
+  let member = null;
+
+  if (interaction.inGuild()) {
+    try {
+      member = await interaction.guild.members.fetch(user.id);
+    } catch {
+      member = null;
+    }
+  }
+
+  const roles = member
+    ? member.roles.cache
+      .filter(role => role.id !== interaction.guild.id)
+      .map(role => role.name)
+      .join(', ') || 'لا أدوار'
+    : 'غير معروف';
+  const rolesText = roles.length > 500 ? `${roles.slice(0, 497)}...` : roles;
+  const joined = member?.joinedTimestamp
+    ? `<t:${Math.floor(member.joinedTimestamp / 1000)}:F>`
+    : 'غير معروف';
+  const content = [
+    `**${user.username}**`,
+    `ID: ${user.id}`,
+    `أُنشئ الحساب: <t:${Math.floor(user.createdTimestamp / 1000)}:F>`,
+    `انضم للسيرفر: ${joined}`,
+    `الأدوار: ${rolesText}`
+  ].join('\n');
+
+  return send(interaction, content);
+}
+
+async function avatar(interaction) {
+  const user = interaction.options.getUser('user') ?? interaction.user;
+  const embed = new EmbedBuilder()
+    .setTitle(`${user.username}'s avatar`)
+    .setImage(user.displayAvatarURL({ size: 1024 }));
+
+  return interaction.reply({
+    embeds: [embed],
+    allowedMentions: { parse: [] }
+  });
+}
+
+async function serverinfo(interaction) {
+  if (!interaction.inGuild()) {
+    return replyError(interaction, 'يمكن استخدام هذا الأمر داخل السيرفر فقط.');
+  }
+
+  const guild = interaction.guild;
+  const content = [
+    `**${guild.name}**`,
+    `أُنشئ: <t:${Math.floor(guild.createdTimestamp / 1000)}:F>`,
+    `الأعضاء: ${guild.memberCount}`,
+    `الأدوار: ${guild.roles.cache.size}`,
+    `القنوات: ${guild.channels.cache.size}`
+  ].join('\n');
+
+  return send(interaction, content);
+}
+
+async function slowmode(interaction) {
+  if (!interaction.inGuild()) {
+    return replyError(interaction, 'يمكن استخدام هذا الأمر داخل السيرفر فقط.');
+  }
+  if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageChannels)) {
+    return replyError(interaction, 'لا تملك صلاحية إدارة القنوات.');
+  }
+  if (typeof interaction.channel?.setRateLimitPerUser !== 'function') {
+    return replyError(interaction, 'لا يمكن تعيين Slowmode في هذه القناة.');
+  }
+
+  const botMember = await interaction.guild.members.fetchMe();
+  const channelPermissions = interaction.channel.permissionsFor(botMember);
+  if (!channelPermissions?.has(PermissionFlagsBits.ManageChannels)) {
+    return replyError(interaction, 'البوت لا يملك صلاحية إدارة هذه القناة.');
+  }
+
+  const seconds = interaction.options.getInteger('seconds', true);
+  const reason = interaction.options.getString('reason') ?? 'لا يوجد سبب';
+  await interaction.channel.setRateLimitPerUser(seconds, reason);
+  return send(
+    interaction,
+    seconds === 0
+      ? 'تم إيقاف Slowmode في هذه القناة.'
+      : `تم تعيين Slowmode إلى ${seconds} ثانية. السبب: ${reason}`
+  );
+}
+
+async function nickname(interaction) {
+  if (!interaction.inGuild()) {
+    return replyError(interaction, 'يمكن استخدام هذا الأمر داخل السيرفر فقط.');
+  }
+  if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageNicknames)) {
+    return replyError(interaction, 'لا تملك صلاحية إدارة ألقاب الأعضاء.');
+  }
+
+  const { user, member, error } = await getTarget(interaction);
+  if (error) {
+    return replyError(interaction, error);
+  }
+
+  const botMember = await interaction.guild.members.fetchMe();
+  if (!botMember.permissions.has(PermissionFlagsBits.ManageNicknames)) {
+    return replyError(interaction, 'البوت لا يملك صلاحية إدارة ألقاب الأعضاء.');
+  }
+  if (!member.manageable) {
+    return replyError(interaction, 'لا يمكن تغيير لقب هذا العضو بسبب دور البوت أو صلاحياته.');
+  }
+
+  const newNickname = interaction.options.getString('nickname') || null;
+  const reason = interaction.options.getString('reason') ?? 'لا يوجد سبب';
+  await member.setNickname(newNickname, reason);
+  return send(
+    interaction,
+    newNickname
+      ? `تم تغيير لقب **${user.username}** إلى **${newNickname}**.`
+      : `تمت إزالة لقب **${user.username}**.`
+  );
+}
+
+async function role(interaction) {
+  if (!interaction.inGuild()) {
+    return replyError(interaction, 'يمكن استخدام هذا الأمر داخل السيرفر فقط.');
+  }
+  if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageRoles)) {
+    return replyError(interaction, 'لا تملك صلاحية إدارة الأدوار.');
+  }
+
+  const { user, member, error } = await getTarget(interaction);
+  if (error) {
+    return replyError(interaction, error);
+  }
+
+  const botMember = await interaction.guild.members.fetchMe();
+  if (!botMember.permissions.has(PermissionFlagsBits.ManageRoles)) {
+    return replyError(interaction, 'البوت لا يملك صلاحية إدارة الأدوار.');
+  }
+  if (!member.manageable) {
+    return replyError(interaction, 'لا يمكن تغيير أدوار هذا العضو بسبب دور البوت أو صلاحياته.');
+  }
+
+  const targetRole = interaction.options.getRole('role', true);
+  if (!targetRole || targetRole.id === interaction.guild.id || !targetRole.editable) {
+    return replyError(interaction, 'لا يمكن إدارة هذا الدور بسبب دور البوت أو صلاحياته.');
+  }
+
+  const action = interaction.options.getString('action', true);
+  if (action !== 'add' && action !== 'remove') {
+    return replyError(interaction, 'إجراء الدور غير صحيح.');
+  }
+
+  const reason = interaction.options.getString('reason') ?? 'لا يوجد سبب';
+  if (action === 'add') {
+    await member.roles.add(targetRole, reason);
+  } else {
+    await member.roles.remove(targetRole, reason);
+  }
+
+  return send(
+    interaction,
+    action === 'add'
+      ? `تمت إضافة دور **${targetRole.name}** إلى **${user.username}**.`
+      : `تمت إزالة دور **${targetRole.name}** من **${user.username}**.`
+  );
+}
+
 export async function executeCommand(interaction) {
   switch (interaction.commandName) {
     case 'ban':
@@ -196,6 +430,18 @@ export async function executeCommand(interaction) {
       return timeout(interaction);
     case 'purge':
       return purge(interaction);
+    case 'userinfo':
+      return userinfo(interaction);
+    case 'avatar':
+      return avatar(interaction);
+    case 'serverinfo':
+      return serverinfo(interaction);
+    case 'slowmode':
+      return slowmode(interaction);
+    case 'nickname':
+      return nickname(interaction);
+    case 'role':
+      return role(interaction);
     default:
       return replyError(interaction, 'أمر غير معروف.');
   }

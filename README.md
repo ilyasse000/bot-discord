@@ -2,12 +2,21 @@
 
 بوت Discord بسيط مكتوب بـ Node.js ويستخدم `discord.js` v14.
 
-## الأوامر
+## أوامر الأعضاء
+
+- `/userinfo user:<member>` لعرض معلومات مستخدم، أو معلومات نفسك عند تركه فارغًا.
+- `/avatar user:<member>` لعرض صورة مستخدم، أو صورتك عند تركه فارغًا.
+- `/serverinfo` لعرض معلومات السيرفر.
+
+## أوامر الإدارة
 
 - `/ban user:<member> reason:<reason>` لحظر عضو.
 - `/kick user:<member> reason:<reason>` لطرد عضو.
 - `/timeout user:<member> duration:<minutes> reason:<reason>` لإيقاف عضو مؤقتًا من دقيقة إلى 28 يومًا.
 - `/purge amount:<2-100>` لحذف الرسائل الحديثة من القناة الحالية.
+- `/slowmode seconds:<0-21600> reason:<reason>` لتعيين Slowmode، و`0` لإيقافه.
+- `/nickname user:<member> nickname:<nickname> reason:<reason>` لتغيير اللقب، أو تركه فارغًا لإزالته.
+- `/role user:<member> role:<role> action:<add|remove> reason:<reason>` لإضافة دور أو إزالته.
 
 ## المتطلبات
 
@@ -44,6 +53,9 @@
 - Kick Members
 - Moderate Members
 - Manage Messages
+- Manage Channels
+- Manage Nicknames
+- Manage Roles
 - Send Messages
 - Read Message History
 - View Channels
