@@ -7,7 +7,7 @@ const commandJson = commands.map(command => command.toJSON());
 test('registers all member and admin commands', () => {
   assert.deepEqual(
     commandJson.map(command => command.name),
-    ['ban', 'kick', 'timeout', 'purge', 'userinfo', 'avatar', 'serverinfo', 'slowmode', 'nickname', 'role']
+    ['ban', 'kick', 'timeout', 'purge', 'userinfo', 'avatar', 'serverinfo', 'slowmode', 'nickname', 'role', 'ticket', 'close']
   );
 });
 
@@ -47,7 +47,7 @@ test('admin commands define default member permissions', () => {
 });
 
 test('member commands are available without default permissions', () => {
-  for (const name of ['userinfo', 'avatar', 'serverinfo']) {
+  for (const name of ['userinfo', 'avatar', 'serverinfo', 'ticket', 'close']) {
     const command = commandJson.find(item => item.name === name);
     assert.ok(!command.default_member_permissions, name);
   }

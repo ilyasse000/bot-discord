@@ -1,4 +1,4 @@
-import { EmbedBuilder, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
+import { ChannelType, EmbedBuilder, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
 
 export const commands = [
   new SlashCommandBuilder()
@@ -115,7 +115,13 @@ export const commands = [
     .addStringOption(option => option
       .setName('reason')
       .setDescription('Reason for the change'))
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles),
+  new SlashCommandBuilder()
+    .setName('ticket')
+    .setDescription('Create a private support ticket'),
+  new SlashCommandBuilder()
+    .setName('close')
+    .setDescription('Close this support ticket')
 ];
 
 function send(interaction, content, ephemeral = false) {
@@ -420,6 +426,129 @@ async function role(interaction) {
   );
 }
 
+function ticketChannelName(user) {
+  const username = user.username
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return `ticket-${username || user.id}`.slice(0, 100);
+}
+
+async function ticket(interaction) {
+  if (!interaction.inGuild()) {
+    return replyError(interaction, 'يمكن استخدام هذا الأمر داخل السيرفر فقط.');
+  }
+
+  const categoryId = process.env.TICKET_CATEGORY_ID;
+  if (!categoryId) {
+    return replyError(interaction, 'نظام التكت غير مفعّل: أضف TICKET_CATEGORY_ID إلى ملف .env.');
+  }
+
+  const category = await interaction.guild.channels.fetch(categoryId).catch(() => null);
+  if (!category || category.type !== ChannelType.GuildCategory) {
+    return replyError(interaction, 'فئة التكت غير موجودة أو غير صحيحة.');
+  }
+
+  const existing = interaction.guild.channels.cache.find(channel =>
+    channel.parentId === categoryId &&
+    channel.topic?.includes(`Ticket owner: ${interaction.user.id}`)
+  );
+  if (existing) {
+    return send(interaction, `لديك تكت مفتوح بالفعل: #${existing.name}`, true);
+  }
+
+  const botMember = await interaction.guild.members.fetchMe();
+  const categoryPermissions = category.permissionsFor(botMember);
+  if (
+    !categoryPermissions?.has(PermissionFlagsBits.ManageChannels) ||
+    !categoryPermissions?.has(PermissionFlagsBits.ManageRoles)
+  ) {
+    return replyError(interaction, 'البوت لا يملك صلاحيات كافية لإنشاء قنوات التكت.');
+  }
+
+  const overwrites = [
+    {
+      id: interaction.guild.id,
+      deny: [PermissionFlagsBits.ViewChannel]
+    },
+    {
+      id: interaction.user.id,
+      allow: [
+        PermissionFlagsBits.ViewChannel,
+        PermissionFlagsBits.SendMessages,
+        PermissionFlagsBits.ReadMessageHistory
+      ]
+    },
+    {
+      id: interaction.client.user.id,
+      allow: [
+        PermissionFlagsBits.ViewChannel,
+        PermissionFlagsBits.SendMessages,
+        PermissionFlagsBits.ReadMessageHistory,
+        PermissionFlagsBits.ManageChannels
+      ]
+    }
+  ];
+  const adminRoleId = process.env.TICKET_ADMIN_ROLE_ID;
+  if (adminRoleId) {
+    overwrites.push({
+      id: adminRoleId,
+      allow: [
+        PermissionFlagsBits.ViewChannel,
+        PermissionFlagsBits.SendMessages,
+        PermissionFlagsBits.ReadMessageHistory,
+        PermissionFlagsBits.ManageChannels
+      ]
+    });
+  }
+
+  const channel = await interaction.guild.channels.create({
+    name: ticketChannelName(interaction.user),
+    type: ChannelType.GuildText,
+    parent: categoryId,
+    topic: `Ticket owner: ${interaction.user.id}`,
+    permissionOverwrites: overwrites,
+    reason: `Ticket created by ${interaction.user.id}`
+  });
+  const adminMention = adminRoleId ? ` <@&${adminRoleId}>` : '';
+  await channel.send({
+    content: `مرحبًا <@${interaction.user.id}>.${adminMention} كيف يمكننا مساعدتك؟`,
+    allowedMentions: { parse: ['users', 'roles'] }
+  });
+
+  return send(interaction, `تم إنشاء تكتك: #${channel.name}`, true);
+}
+
+async function closeTicket(interaction) {
+  if (!interaction.inGuild()) {
+    return replyError(interaction, 'يمكن استخدام هذا الأمر داخل السيرفر فقط.');
+  }
+
+  const channel = interaction.channel;
+  const categoryId = process.env.TICKET_CATEGORY_ID;
+  if (
+    !categoryId ||
+    !channel ||
+    !channel.name.startsWith('ticket-') ||
+    channel.parentId !== categoryId
+  ) {
+    return replyError(interaction, 'يمكن استخدام هذا الأمر داخل قناة تكت فقط.');
+  }
+
+  const isOwner = channel.topic?.includes(`Ticket owner: ${interaction.user.id}`) === true;
+  const isAdmin = interaction.memberPermissions?.has(PermissionFlagsBits.ManageChannels) === true;
+  if (!isOwner && !isAdmin) {
+    return replyError(interaction, 'يمكن لصاحب التكت أو إدارة السيرفر فقط إغلاقه.');
+  }
+
+  await interaction.reply({
+    content: 'جارٍ إغلاق التكت...',
+    ephemeral: true,
+    allowedMentions: { parse: [] }
+  });
+  await channel.delete(`Ticket closed by ${interaction.user.id}`);
+}
+
 export async function executeCommand(interaction) {
   switch (interaction.commandName) {
     case 'ban':
@@ -442,6 +571,10 @@ export async function executeCommand(interaction) {
       return nickname(interaction);
     case 'role':
       return role(interaction);
+    case 'ticket':
+      return ticket(interaction);
+    case 'close':
+      return closeTicket(interaction);
     default:
       return replyError(interaction, 'أمر غير معروف.');
   }
