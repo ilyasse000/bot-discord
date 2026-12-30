@@ -2,12 +2,23 @@
 
 بوت Discord بسيط مكتوب بـ Node.js ويستخدم `discord.js` v14.
 
-## الأوامر
+## أوامر الأعضاء
+
+- `/userinfo user:<member>` لعرض معلومات مستخدم، أو معلومات نفسك عند تركه فارغًا.
+- `/avatar user:<member>` لعرض صورة مستخدم، أو صورتك عند تركه فارغًا.
+- `/serverinfo` لعرض معلومات السيرفر.
+- `/ticket` لإنشاء تكت خاص.
+- `/close` لإغلاق التكت الحالي بصاحبه أو بإدارة السيرفر.
+
+## أوامر الإدارة
 
 - `/ban user:<member> reason:<reason>` لحظر عضو.
 - `/kick user:<member> reason:<reason>` لطرد عضو.
 - `/timeout user:<member> duration:<minutes> reason:<reason>` لإيقاف عضو مؤقتًا من دقيقة إلى 28 يومًا.
 - `/purge amount:<2-100>` لحذف الرسائل الحديثة من القناة الحالية.
+- `/slowmode seconds:<0-21600> reason:<reason>` لتعيين Slowmode، و`0` لإيقافه.
+- `/nickname user:<member> nickname:<nickname> reason:<reason>` لتغيير اللقب، أو تركه فارغًا لإزالته.
+- `/role user:<member> role:<role> action:<add|remove> reason:<reason>` لإضافة دور أو إزالته.
 
 ## المتطلبات
 
@@ -36,6 +47,13 @@
    npm start
    ```
 
+## إعداد نظام التكت
+
+1. أنشئ فئة قنوات في السيرفر لاستضافة قنوات التكت.
+2. أضف معرف الفئة إلى `TICKET_CATEGORY_ID` في ملف `.env`.
+3. أضف معرف دور الإدارة إلى `TICKET_ADMIN_ROLE_ID` لإعطاء دور الإدارة وصولًا إلى قنوات التكت.
+4. بعد إضافة الأوامر، نفّذ `npm run deploy` مرة أخرى.
+
 ## دعوة البوت والصلاحيات
 
 عند دعوة البوت استخدم نطاقَي `bot` و`applications.commands` والصلاحيات:
@@ -44,6 +62,9 @@
 - Kick Members
 - Moderate Members
 - Manage Messages
+- Manage Channels
+- Manage Nicknames
+- Manage Roles
 - Send Messages
 - Read Message History
 - View Channels
